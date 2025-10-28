@@ -349,23 +349,3 @@ process_methylation <- function(
   
   return(results)
 }
-
-if (FALSE) { 
-  metadata = "C:/phD_data/dna_methylation/samplesheet_rnaseq_atac_methylation_updated_15102025.csv"
-  metadata <- read.csv(metadata, stringsAsFactors = FALSE)
-  metadata <- metadata[metadata$array_type == "EPICv1", ]
-
-  # Run pipeline
-  results <- process_methylation(
-    metadata = metadata,
-    idat_col = "idat_ffpe", 
-    sample_col = "rna_kryo",
-    group_col = "max_class",
-    idat_dir = "C:/phD_data/dna_methylation/dna_methylation_raw",
-    output_dir = "C:/phD_data/dna_methylation/methylation_results",
-    array_type = "EPICv1",
-    genome_build = "hg38",
-    #methods = "noob",
-    remove_sex = TRUE
-  )
-}

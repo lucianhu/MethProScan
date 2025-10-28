@@ -43,22 +43,3 @@ plot_promoter_cpgs <- function(promoter_id,
   
   return(cpg_list)
 }
-
-# # Example: Plot PDE4D promoters
-# pde4d_promoters <- custom_df %>%
-#   dplyr::filter(geneName == "PDE4D", padj < 0.05) %>%
-#   dplyr::arrange(padj) %>%
-#   dplyr::pull(promoterEnsemblId)
-
-# # Plot each significant PDE4D promoter
-# for (promoter in pde4d_promoters) {
-#   plot_promoter_cpgs(
-#     promoter_id = promoter,
-#     cpg_map = cpg_promoter_map,
-#     mset = mset,
-#     pheno = pheno,
-#     n_cpgs = 10,
-#     output_dir = "C:/phD_data/dna_methylation/methylation_results/dmr_analysis/promoter_plots"
-#   )
-# }
-

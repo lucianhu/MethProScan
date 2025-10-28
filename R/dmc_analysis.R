@@ -177,11 +177,3 @@ dmc_analysis <- function(mset,
   ))
 }
 
-# mset <- readRDS("C:/phD_data/dna_methylation/methylation_results/epicv1_epicv2_merged/EPICv2_EPICv1_merged_ratioSet.RDS")
-# diff_dmc <- dmc_analysis(mset,
-#                          annotation = NULL,
-#                          lfc_cutoff = 0.2,
-#                          p_adjust = 0.05,
-#                          reference_level = "LOW",
-#                          comparison_level = "HIGH",
-#                          output_dir = "C:/phD_data/dna_methylation/methylation_results/dmc_analysis")
