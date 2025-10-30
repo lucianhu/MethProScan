@@ -1,13 +1,22 @@
 #' Create Custom Theme for Plots
-#' @param base_size Base font size (default: 20)
-#' @param title_size Title font size (default: 25)
-#' @param axis_angle X-axis text angle (default: 0)
+#' 
+#' Returns a custom ggplot2 theme with Nature journal-like styling
+#' 
+#' @param base_size Base font size in points (default: 20)
+#' @param title_size Title font size in points (default: 22)
+#' @param axis_angle X-axis text angle in degrees (default: 0)
 #' @param base_family Base font family (default: "sans")
-#' @return ggplot2 theme object
+#' @return A ggplot2 theme object
 #' @export
-# ---- Nature-like theme ----
+#' @examples
+#' \dontrun{
+#' ggplot(mtcars, aes(x = mpg, y = wt)) + 
+#'   geom_point() + 
+#'   theme_custom(base_size = 16)
+#' }
 theme_custom <- function(base_size = 20, title_size = 22, axis_angle = 0, base_family = "sans") {
   half_line <- base_size / 2
+  
   ggplot2::theme_minimal(base_size = base_size, base_family = base_family) %+replace%
     ggplot2::theme(
       # Panel/grid
@@ -31,7 +40,7 @@ theme_custom <- function(base_size = 20, title_size = 22, axis_angle = 0, base_f
       legend.position  = "top",
       legend.justification = "left",
       legend.title     = ggplot2::element_text(size = base_size - 2, colour = "black"),
-      legend.text     = ggplot2::element_text(size = base_size - 2, colour = "black"),
+      legend.text      = ggplot2::element_text(size = base_size - 2, colour = "black"),
       legend.key       = ggplot2::element_blank(),
       
       # Titles
