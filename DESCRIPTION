@@ -18,27 +18,32 @@ Description: Provides comprehensive tools for DNA methylation array data analysi
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
 biocViews: DNAMethylation, MethylationArray, Microarray, 
     Preprocessing, Normalization, QualityControl,
     DifferentialMethylation, GenomeAnnotation, 
     Epigenetics, StatisticalMethod, Regression,
     Visualization, CopyNumberVariation, Promoter
-Suggests: 
+Suggests:
     bumphunter,
-    ComplexHeatmap,
     DMRcate,
     EnhancedVolcano,
+    harmonicmeanp,
     IlluminaHumanMethylation450kanno.ilmn12.hg19,
     IlluminaHumanMethylation450kmanifest,
     IlluminaHumanMethylationEPICanno.ilm10b4.hg19,
+    IlluminaHumanMethylationEPICanno.ilm10b5.hg38 (>= 0.0.1),
+    IlluminaHumanMethylationEPICmanifest (>= 0.3.0),
     IlluminaHumanMethylationEPICv2manifest,
     mCSEA (>= 1.27.2),
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-Imports: 
+Imports:
+    affy,
     BiocManager,
     BiocParallel,
+    circlize,
+    ComplexHeatmap,
     dplyr,
     GenomicRanges,
     ggplot2,
@@ -47,23 +52,26 @@ Imports:
     grDevices,
     grid,
     htmlwidgets,
-    IlluminaHumanMethylationEPICanno.ilm10b5.hg38 (>= 0.0.1),
-    IlluminaHumanMethylationEPICmanifest (>= 0.3.0),
     limma,
-    magrittr,
     maxprobes (>= 0.0.2),
     methods,
     minfi,
-    missMethyl,
     plotly,
     remotes,
+    rlang,
     Rtsne,
+    S4Vectors,
+    scales,
     sesame,
     stats,
     SummarizedExperiment,
     sva,
     tibble,
-    utils
+    tidyr,
+    tools,
+    utils,
+    uwot,
+    wateRmelon
 Remotes: 
     markgene/maxprobes,
     achilleasNP/IlluminaHumanMethylationEPICmanifest,

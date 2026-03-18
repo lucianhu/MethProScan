@@ -4,7 +4,15 @@
 \alias{create_pca_plot}
 \title{Create PCA Plot}
 \usage{
-create_pca_plot(data_matrix, phenotype, title, plot_dir, filename, group_info)
+create_pca_plot(
+  data_matrix,
+  phenotype,
+  title,
+  plot_dir,
+  filename,
+  group_info,
+  top_var_n = 5000
+)
 }
 \arguments{
 \item{data_matrix}{Data matrix (features x samples)}
@@ -18,6 +26,8 @@ create_pca_plot(data_matrix, phenotype, title, plot_dir, filename, group_info)
 \item{filename}{Output filename}
 
 \item{group_info}{Group information list}
+
+\item{top_var_n}{Number of top variable features to use (default: 5000)}
 }
 \value{
 A data frame containing PCA results with PC1, PC2, PC3, and sample metadata

@@ -126,12 +126,12 @@ find_epicv2_paths <- function(metadata,
     array_type = if (array_col %in% names(meta)) meta[[array_col]] else "EPICv2",
     file = idat_prefixes,
     stringsAsFactors = FALSE
-  ) %>%
-    dplyr::filter(!is.na(idat_id), nzchar(idat_id)) %>%
-    dplyr::distinct(idat_id, .keep_all = TRUE)
-  
+  ) |>
+    dplyr::filter(!is.na(.data$idat_id), nzchar(.data$idat_id)) |>
+    dplyr::distinct(.data$idat_id, .keep_all = TRUE)
+
   message(sprintf("Found %d samples with complete IDAT pairs", nrow(result)))
-  return(result)
+  invisible(result)
 }
 
 #' Process EPICv2 Data with SeSAMe
@@ -162,8 +162,8 @@ process_epicv2_sesame <- function(idat_prefixes, n_cores = 4, prep = "QCDPB") {
   )
   
   message(sprintf("Processed %d samples x %d probes", ncol(betas), nrow(betas)))
-  
-  return(list(beta = betas, detection_p = pvals))
+
+  invisible(list(beta = betas, detection_p = pvals))
 }
 
 #' Quality Control for Methylation Data
@@ -225,10 +225,10 @@ quality_control_epicv2 <- function(beta,
   qc_metrics$probes_with_na <- sum(na_probes)
   qc_metrics$final_dimensions <- dim(beta_filtered)
   
-  message(sprintf("Final dimensions: %d probes x %d samples", 
+  message(sprintf("Final dimensions: %d probes x %d samples",
                   nrow(beta_filtered), ncol(beta_filtered)))
-  
-  return(list(
+
+  invisible(list(
     beta = beta_filtered,
     detection_p = detection_p_filtered,
     qc_metrics = qc_metrics
@@ -275,7 +275,7 @@ liftover_epicv2_to_epicv1 <- function(beta_epicv2, impute = FALSE) {
                   initial_probes, nrow(liftovered_beta_epicv1),
                   100 * nrow(liftovered_beta_epicv1) / initial_probes))
   
-  return(liftovered_beta_epicv1)
+  invisible(liftovered_beta_epicv1)
 }
 
 #' Merge EPICv1 and liftovered EPICv2 datasets
@@ -326,7 +326,7 @@ merge_methylation_datasets <- function(liftovered_beta_epicv1,
   message(sprintf("  EPICv1 samples: %d", ncol(beta_epicv1)))
   message(sprintf("  EPICv2 samples: %d", ncol(liftovered_beta_epicv1)))
   
-  return(list(
+  invisible(list(
     beta = beta_merged,
     phenotype = pheno_merged
   ))
@@ -405,8 +405,8 @@ create_genomic_ratio_set <- function(beta, phenotype, genome_build = "hg38") {
   if (genome_build == "hg38") {
     anno <- minfi::getAnnotation("IlluminaHumanMethylationEPICanno.ilm10b5.hg38")
     anno <- anno[!is.na(anno$Start_hg38) & !is.na(anno$End_hg38), ]
-    anno <- anno %>%
-      as.data.frame() %>% 
+    anno <- anno |>
+      as.data.frame() |>
       dplyr::rename(start = Start_hg38, end = End_hg38)
     anno_version <- "ilm10b5.hg38"
     
@@ -467,7 +467,7 @@ create_genomic_ratio_set <- function(beta, phenotype, genome_build = "hg38") {
   )
   
   message("GenomicRatioSet created successfully")
-  return(ratioSet)
+  invisible(ratioSet)
 }
 
 #' Main EPICv2 to EPICv1 Processing Pipeline
@@ -558,7 +558,7 @@ process_epicv2_to_epicv1 <- function(
   colnames(sesame_results$beta) <- epicv2_samples$sample_id
   colnames(sesame_results$detection_p) <- epicv2_samples$sample_id
 
-  # Quality Control
+  # Step 3: Quality Control
   message("\n3. Quality Control...\n")   
   
   qc_results <- quality_control_epicv2(
@@ -617,7 +617,7 @@ process_epicv2_to_epicv1 <- function(
   results$beta <- merge_results$beta
   results$phenotype <- merge_results$phenotype
   
-  # Create GenomicRatioSet   
+  # Step 6: Create GenomicRatioSet   
   message("\n6. Creating GenomicRatioSet...\n")
   
   results$ratioSet <- create_genomic_ratio_set(
@@ -636,6 +636,7 @@ process_epicv2_to_epicv1 <- function(
   # Batch Correction (optional)
   if (apply_combat) {
     
+    # Step 7: Apply ComBat batch correction
     message("\n7. Applying ComBat batch correction...\n") 
     
     results$m_corrected <- apply_batch_correction(
@@ -666,6 +667,7 @@ process_epicv2_to_epicv1 <- function(
   # Generate QC Plots
   if (generate_qc_plots) {
     
+    # Step 8: Generate QC plots
     message("\n8. Generating QC plots...\n")
     
     qc_plots_merged(
@@ -679,7 +681,7 @@ process_epicv2_to_epicv1 <- function(
     )
   }
 
-  # Save Results
+  # Step 9: Save Results
   message("\n9. Saving results...\n")
 
   # Save main results
@@ -760,6 +762,6 @@ process_epicv2_to_epicv1 <- function(
   message(sprintf("Total CpGs in merged dataset: %d", nrow(results$beta)))
   message(sprintf("Results saved to: %s", output_dir))
   message(strrep("=", 70))
-  
-  return(results)
+
+  invisible(results)
 }

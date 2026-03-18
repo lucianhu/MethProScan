@@ -11,6 +11,7 @@ quality_control(
   output_dir,
   array_type,
   probe_pval_threshold = 0.01,
+  probe_fail_fraction = 0.1,
   maf_threshold = 0,
   remove_sex = TRUE
 )
@@ -27,6 +28,10 @@ quality_control(
 \item{array_type}{Array type: "EPICv1" or "450k"}
 
 \item{probe_pval_threshold}{Detection p-value threshold (default: 0.01)}
+
+\item{probe_fail_fraction}{Maximum fraction of samples allowed to fail detection
+p-value before a probe is removed. \code{0} = all samples must pass (strictest);
+\code{0.1} = probe is removed only if more than 10\% of samples fail (default: 0.1).}
 
 \item{maf_threshold}{MAF threshold for SNP filtering (default: 0)}
 

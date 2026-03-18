@@ -112,9 +112,9 @@ find_idat_paths <- function(metadata,
     sex = if ("sex" %in% names(meta)) meta$sex else NA,
     array_type = if (array_col %in% names(meta)) meta[[array_col]] else NA,
     stringsAsFactors = FALSE
-  ) %>%
-    dplyr::filter(!is.na(idat_id), nzchar(idat_id)) %>%
-    dplyr::distinct(idat_id, .keep_all = TRUE)
+  ) |>
+    dplyr::filter(!is.na(.data$idat_id), nzchar(.data$idat_id)) |>
+    dplyr::distinct(.data$idat_id, .keep_all = TRUE)
   
   # Find IDAT files
   all_files <- list.files(idat_dir, pattern = "\\.idat$", 
@@ -135,7 +135,7 @@ find_idat_paths <- function(metadata,
   })
   
   # Filter complete pairs
-  df <- df %>% dplyr::filter(!is.na(grn_idat_path), !is.na(red_idat_path))
+  df <- df |> dplyr::filter(!is.na(.data$grn_idat_path), !is.na(.data$red_idat_path))
   
   if (nrow(df) == 0) stop("No complete IDAT pairs found")
   
@@ -146,8 +146,8 @@ find_idat_paths <- function(metadata,
     dirname(df$grn_idat_path),
     sub("_Grn\\.idat$", "", basename(df$grn_idat_path))
   )
-  
-  return(df)
+
+  invisible(df)
 }
 
 #' Methylation Processing Function
@@ -166,8 +166,12 @@ find_idat_paths <- function(metadata,
 #' @param methods Vector: "funnorm" and/or "noob" (default: both)
 #' @param sample_qc_threshold Mean detection p-value threshold for samples (default: 0.05)
 #' @param probe_pval_threshold Detection p-value threshold (default: 0.01)
+#' @param probe_fail_fraction Maximum fraction of samples allowed to fail detection
+#'   p-value before a probe is removed. \code{0} = all samples must pass;
+#'   \code{0.1} = remove probe only if more than 10% of samples fail (default: 0.1).
 #' @param maf_threshold MAF threshold for SNPs (default: 0)
 #' @param remove_sex Remove sex chromosome probes (default: TRUE)
+#' @param probe_bias_correction Type I/II probe bias correction method: "none", "BMIQ", or "RCP" (default: "none")
 #' @param generate_qc_plots Generate QC plots (default: TRUE)
 #' @return List with results for each method and metadata
 #'
@@ -209,14 +213,18 @@ process_methylation <- function(
   methods = c("funnorm", "noob"),
   sample_qc_threshold = 0.05,
   probe_pval_threshold = 0.01,
+  probe_fail_fraction = 0.1,
   maf_threshold = 0,
   remove_sex = TRUE,
+  probe_bias_correction = "none",
   generate_qc_plots = TRUE
 ) {
-  
+
   # Validate inputs
   if (!array_type %in% c("EPICv1", "450k")) stop("array_type: 'EPICv1' or '450k'")
-  
+  if (!probe_bias_correction %in% c("none", "BMIQ", "RCP"))
+    stop("probe_bias_correction must be 'none', 'BMIQ', or 'RCP'")
+
   # Set default genome build
   if (is.null(genome_build)) {
     genome_build <- if (array_type == "EPICv1") "hg38" else "hg19"
@@ -242,10 +250,11 @@ process_methylation <- function(
   # Setup
   dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
   
-  # Load data
+  # Step 1: Find IDAT files
   message("\n1. Finding IDAT files...\n")
   samplesheet <- find_idat_paths(metadata, idat_col, sample_col, group_col, array_col, idat_dir)
   
+  # Step 2: Read IDAT files
   message("\n2. Reading IDAT files...\n")
   rgSet <- minfi::read.metharray.exp(targets = samplesheet, extended = TRUE, force = TRUE)
   message(sprintf("Loaded: %d samples x %d probes\n", ncol(rgSet), nrow(rgSet)))
@@ -269,7 +278,7 @@ process_methylation <- function(
   colnames(rgSet) <- samplesheet$sample_id[match(SummarizedExperiment::colData(rgSet)$idat_id, samplesheet$idat_id)]
   minfi::pData(rgSet)$group <- samplesheet$group[match(SummarizedExperiment::colData(rgSet)$idat_id, samplesheet$idat_id)]
   
-  # Sample QC
+  # Step 3: Sample QC
   message("\n3. Sample QC...\n")
   detection_p <- minfi::detectionP(rgSet)
   poor <- colMeans(detection_p, na.rm = TRUE) > sample_qc_threshold
@@ -286,10 +295,10 @@ process_methylation <- function(
   MSet_raw <- minfi::preprocessRaw(rgSet)
   qc <- minfi::getQC(MSet_raw)
   
-  # Process methods
+  # Step 4: Normalization
   results <- list()
   for (method in methods) {
-    message(sprintf("\n%s 4. %s NORMALIZATION %s\n", 
+    message(sprintf("\n%s 4. %s Normalization %s\n", 
                strrep("-", 20), toupper(method), strrep("-", 20)))
     
     MSet_norm <- switch(method,
@@ -297,11 +306,29 @@ process_methylation <- function(
       noob = minfi::preprocessNoob(rgSet)
     )
     
+    # Step 5: Probe filtering
     message("\n5. Probe filtering...\n")
     results[[method]] <- quality_control(MSet_norm, detection_p, tools::toTitleCase(method),
-                                        output_dir, array_type, probe_pval_threshold, maf_threshold, remove_sex)
-    
+                                        output_dir, array_type, probe_pval_threshold,
+                                        probe_fail_fraction, maf_threshold, remove_sex)
+
+    # Step 5b: Type I/II probe bias correction (BMIQ or RCP)
+    if (probe_bias_correction != "none") {
+      message(sprintf("\n5b. Applying %s (Type I/II bias correction)...\n", probe_bias_correction))
+      corrected <- correct_probe_bias(
+        beta = results[[method]]$beta,
+        MSet_filtered = results[[method]]$MSet,
+        method = method,
+        correction = probe_bias_correction,
+        output_dir = output_dir
+      )
+      results[[method]]$beta <- corrected$beta
+      results[[method]]$m_values <- corrected$m_values
+      results[[method]]$MSet <- corrected$MSet
+    }
+
     if (generate_qc_plots) {
+      # Step 6: Generate QC plots
       message("\n6. Generating QC plots...\n")
       qc_plots(MSet_raw = MSet_raw, 
               MSet_norm = MSet_norm, 
@@ -338,8 +365,8 @@ process_methylation <- function(
              results$metadata$n_probes_initial,
              results$metadata$n_probes_final,
              100 * results$metadata$n_probes_final / results$metadata$n_probes_initial),
-      sprintf("Settings: detection_p=%.3f, MAF=%.2f, removeSex=%s",
-             probe_pval_threshold, maf_threshold, remove_sex)),
+      sprintf("Settings: detection_p=%.3f, fail_fraction=%.0f%%, MAF=%.2f, removeSex=%s, bias_correction=%s",
+             probe_pval_threshold, probe_fail_fraction * 100, maf_threshold, remove_sex, probe_bias_correction)),
     file.path(output_dir, "summary.txt")
   )
   
@@ -347,5 +374,5 @@ process_methylation <- function(
              strrep("=", 70), ncol(rgSet), nrow(results[[methods[1]]]$beta),
              output_dir, strrep("=", 70)))
   
-  return(results)
+  invisible(results)
 }

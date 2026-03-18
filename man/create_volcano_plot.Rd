@@ -9,20 +9,22 @@ create_volcano_plot(
   title = "Differential Analysis",
   selected_ids = NULL,
   label_col = "cpgName",
-  prefix = "volcano_plot",
-  log2FoldChange = "logFC",
-  padj = "adj.P.Val",
+  filename = "volcano_plot",
+  lfc_col = "beta_diff",
+  padj_col = "adj.P.Val",
   lfc_cutoff = 0.2,
-  p_adjust = 0.05,
+  fdr_cutoff = 0.05,
   output_dir = "results",
+  pointSize = 0.5,
   max_labels = 5,
-  plot_width = 10,
-  plot_height = 8,
+  width = 290,
+  height = 200,
+  dpi = 500,
+  formats = c("png", "pdf"),
   xlim = NULL,
   ylim = NULL,
-  save_pdf = TRUE,
-  save_png = TRUE,
-  save_svg = TRUE
+  xlab = bquote(~Log[2] ~ "Fold Change"),
+  ylab = bquote(~-Log[10] ~ italic(P[adj]))
 )
 }
 \arguments{
@@ -34,36 +36,40 @@ create_volcano_plot(
 
 \item{label_col}{Column name for feature labels (default: "cpgName")}
 
-\item{prefix}{Output filename prefix (default: "volcano_plot")}
+\item{filename}{Output filename without extension (default: \code{"volcano_plot"}).}
 
-\item{log2FoldChange}{Column name for log2 fold change (default: "logFC")}
+\item{lfc_col}{Column name for log fold change (default: "beta_diff")}
 
-\item{padj}{Column name for adjusted p-values (default: "adj.P.Val")}
+\item{padj_col}{Column name for adjusted p-values (default: "adj.P.Val")}
 
 \item{lfc_cutoff}{Log2 fold change cutoff (default: 0.2)}
 
-\item{p_adjust}{Adjusted p-value cutoff (default: 0.05)}
+\item{fdr_cutoff}{FDR threshold (default: 0.05)}
 
-\item{output_dir}{Output directory (default: "results")}
+\item{output_dir}{Output directory (default: \code{"results"}).}
+
+\item{pointSize}{Point size for plot (default: 0.5)}
 
 \item{max_labels}{Max features to auto-label per direction (default: 5)}
 
-\item{plot_width}{Plot width in inches (default: 10)}
+\item{width}{Plot width in mm (default: 290).}
 
-\item{plot_height}{Plot height in inches (default: 8)}
+\item{height}{Plot height in mm (default: 200).}
+
+\item{dpi}{Resolution in DPI for PNG output (default: 500).}
+
+\item{formats}{Vector of output formats (default: \code{c("png", "pdf")}).}
 
 \item{xlim}{X-axis limits (NULL = auto)}
 
 \item{ylim}{Y-axis limits (NULL = auto, must be ≥ 0)}
 
-\item{save_pdf}{Save PDF (default: TRUE)}
+\item{xlab}{X-axis label (default: log2 Fold Change)}
 
-\item{save_png}{Save PNG (default: TRUE)}
-
-\item{save_svg}{Save SVG (default: TRUE)}
+\item{ylab}{Y-axis label (default: -log10 adjusted P-value)}
 }
 \value{
-ggplot object
+ggplot object, invisibly
 }
 \description{
 Create Volcano Plot from Differential Expression Results

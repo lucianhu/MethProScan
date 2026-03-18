@@ -11,7 +11,8 @@ create_tsne_plot(
   plot_dir,
   filename,
   group_info,
-  seed = 42
+  seed = 42,
+  top_var_n = 5000
 )
 }
 \arguments{
@@ -28,6 +29,8 @@ create_tsne_plot(
 \item{group_info}{Group information list}
 
 \item{seed}{Random seed for reproducibility}
+
+\item{top_var_n}{Number of top variable features to use (default: 5000)}
 }
 \value{
 NULL (invisibly). t-SNE plot is saved as PNG file

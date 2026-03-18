@@ -6,37 +6,52 @@
 \usage{
 create_ma_plot(
   results,
+  filename = "ma_plot",
   output_dir = "results",
-  prefix = "limma",
+  lfc_col = "beta_diff",
+  avg_col = "AveExpr",
+  padj_col = "adj.P.Val",
   lfc_cutoff = 0.2,
-  p_adjust = 0.05,
+  fdr_cutoff = 0.05,
+  ylab = bquote(~Log[2] ~ "Fold Change"),
   title = "MA Plot",
-  width = 8,
-  height = 6,
-  dpi = 300
+  width = 290,
+  height = 200,
+  dpi = 500,
+  formats = c("png", "pdf")
 )
 }
 \arguments{
-\item{results}{Data frame with logFC, AveExpr, and adj.P.Val columns}
+\item{results}{Data frame with differential methylation results}
 
-\item{output_dir}{Output directory (default: "results")}
+\item{filename}{Output filename without extension (default: \code{"ma_plot"}).}
 
-\item{prefix}{File prefix (default: "limma")}
+\item{output_dir}{Output directory (default: \code{"results"}).}
 
-\item{lfc_cutoff}{Log fold change threshold (default: 0.2)}
+\item{lfc_col}{Column name for beta difference / fold change (default: "beta_diff")}
 
-\item{p_adjust}{Adjusted p-value threshold (default: 0.05)}
+\item{avg_col}{Column name for average expression (default: "AveExpr")}
+
+\item{padj_col}{Column name for adjusted p-value (default: "adj.P.Val")}
+
+\item{lfc_cutoff}{Beta difference threshold for significance (default: 0.2)}
+
+\item{fdr_cutoff}{FDR threshold for significance (default: 0.05)}
+
+\item{ylab}{Y-axis label (default: log2 Fold Change expression)}
 
 \item{title}{Plot title (default: "MA Plot")}
 
-\item{width}{Plot width in inches (default: 8)}
+\item{width}{Plot width in mm (default: 290).}
 
-\item{height}{Plot height in inches (default: 6)}
+\item{height}{Plot height in mm (default: 200).}
 
-\item{dpi}{PNG resolution (default: 300)}
+\item{dpi}{Resolution in DPI for PNG output (default: 500).}
+
+\item{formats}{Vector of output formats (default: \code{c("png", "pdf")}).}
 }
 \value{
-ggplot object
+ggplot object, invisibly
 }
 \description{
 Draw MA Plot from Limma Results

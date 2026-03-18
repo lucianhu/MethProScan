@@ -8,30 +8,39 @@ run_dmc(
   mset,
   reference_level = "LOW",
   comparison_level = "HIGH",
-  include_sex = FALSE,
-  include_array_type = TRUE,
-  sex_levels = NULL,
+  include_array_type = FALSE,
   array_levels = NULL
 )
 }
 \arguments{
-\item{mset}{SummarizedExperiment with M-values and colData('group', 'sample_id')}
+\item{mset}{SummarizedExperiment with M-values, Beta-values and colData('group', 'sample_id')}
 
 \item{reference_level}{Reference group name (default: "LOW")}
 
 \item{comparison_level}{Comparison group name (default: "HIGH")}
 
-\item{include_sex}{Logical, whether to include sex as covariate (default: FALSE)}
-
 \item{include_array_type}{Logical, whether to include array type as covariate (default: FALSE)}
-
-\item{sex_levels}{Character vector of sex levels if include_sex=TRUE (default: NULL, auto-detect)}
 
 \item{array_levels}{Character vector of array type levels if include_array_type=TRUE (default: NULL, auto-detect)}
 }
 \value{
-Data frame with DMC results (logFC, AveExpr, t, P.Value, adj.P.Val, B)
+Data frame with DMC results
 }
 \description{
-Performs probe-wise differential methylation analysis using limma on M-values.
+Performs probe-wise differential methylation analysis using limma.
+Statistical testing on M-values (better statistical properties).
+Effect sizes from Beta-values (biological interpretation).
+}
+\details{
+This function implements best practices for DNA methylation differential analysis:
+\itemize{
+\item Statistical testing (t-statistics, p-values, FDR) on M-values for validity
+\item Effect sizes (beta_diff) from original Beta-values for interpretation
+\item logFC: M-value difference
+\item beta_diff: Beta-value difference
+}
+}
+\references{
+Du et al. (2010) BMC Bioinformatics. Comparison of Beta-value and M-value
+methods for quantifying methylation levels.
 }

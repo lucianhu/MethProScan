@@ -7,11 +7,13 @@
 dmc_analysis(
   mset,
   annotation = NULL,
-  lfc_cutoff = 0.2,
-  p_adjust = 0.05,
+  beta_cutoff = 0.2,
+  fdr_cutoff = 0.05,
   reference_level = "LOW",
   comparison_level = "HIGH",
   output_dir = "results",
+  include_array_type = FALSE,
+  array_levels = NULL,
   plot_ma = TRUE,
   plot_volcano = TRUE,
   plot_top_cpgs = TRUE
@@ -22,15 +24,21 @@ dmc_analysis(
 
 \item{annotation}{Optional annotation data frame (NULL = extract from mset)}
 
-\item{lfc_cutoff}{Log fold-change cutoff (default: 0.2)}
+\item{beta_cutoff}{Beta difference threshold (default: 0.2)}
 
-\item{p_adjust}{Adjusted p-value threshold (default: 0.05)}
+\item{fdr_cutoff}{FDR threshold (default: 0.05)}
 
 \item{reference_level}{Reference group name (default: "LOW")}
 
 \item{comparison_level}{Comparison group name (default: "HIGH")}
 
-\item{output_dir}{Output directory (default: "results")}
+\item{output_dir}{Output directory (default: \code{"results"}).}
+
+\item{include_array_type}{Logical; include array type as covariate
+(default: FALSE)}
+
+\item{array_levels}{Character vector of array type levels when
+include_array_type = TRUE (default: NULL, auto-detect)}
 
 \item{plot_ma}{Create MA plot (default: TRUE)}
 

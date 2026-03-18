@@ -17,8 +17,10 @@ process_methylation(
   methods = c("funnorm", "noob"),
   sample_qc_threshold = 0.05,
   probe_pval_threshold = 0.01,
+  probe_fail_fraction = 0.1,
   maf_threshold = 0,
   remove_sex = TRUE,
+  probe_bias_correction = "none",
   generate_qc_plots = TRUE
 )
 }
@@ -47,9 +49,15 @@ process_methylation(
 
 \item{probe_pval_threshold}{Detection p-value threshold (default: 0.01)}
 
+\item{probe_fail_fraction}{Maximum fraction of samples allowed to fail detection
+p-value before a probe is removed. \code{0} = all samples must pass;
+\code{0.1} = remove probe only if more than 10\% of samples fail (default: 0.1).}
+
 \item{maf_threshold}{MAF threshold for SNPs (default: 0)}
 
 \item{remove_sex}{Remove sex chromosome probes (default: TRUE)}
+
+\item{probe_bias_correction}{Type I/II probe bias correction method: "none", "BMIQ", or "RCP" (default: "none")}
 
 \item{generate_qc_plots}{Generate QC plots (default: TRUE)}
 }

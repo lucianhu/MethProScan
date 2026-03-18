@@ -26,7 +26,7 @@ theme_custom <- function(base_size = 20, title_size = 22, axis_angle = 0, base_f
 
       # Axes
       axis.title   = ggplot2::element_text(size = base_size + 2, colour = "black"),
-      axis.text.x  = ggplot2::element_text(size = base_size, angle = axis_angle, hjust = 0.5, colour = "black"),       
+      axis.text.x  = ggplot2::element_text(size = base_size, angle = axis_angle, hjust = 1, vjust = 1, colour = "black"),       
       axis.text.y  = ggplot2::element_text(size = base_size, colour = "black"),   
       axis.ticks   = ggplot2::element_line(colour = "black", linewidth = 0.8),
       axis.ticks.length = ggplot2::unit(4, "pt"),

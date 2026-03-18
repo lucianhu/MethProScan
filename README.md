@@ -15,8 +15,8 @@ similar analysis pipelines can be found elsewhere, **MethProScan**
 integrates **visualization and summary statistics** in a way that makes
 data exploration **more intuitive, clear, and engaging**.
 
-You don’t need to write extra code or ask “how many CpGs are up/down” or
-“how many are in promoter regions” — everything is automatically
+You don't need to write extra code or ask "how many CpGs are up/down" or
+"how many are in promoter regions" — everything is automatically
 computed and visualized for you 🧠📊.
 
 ## ⚙️ Key Features
@@ -27,10 +27,10 @@ computed and visualized for you 🧠📊.
 - **Promoter region analysis** — CpG-level and region-level statistical
   testing
 - **Quality control (QC)** with plots for probe and sample filtering
-- **Automatic summary statistics** (e.g. CpG up/down counts, promoter
+- **Automatic summary statistics** (e.g. CpG up/down counts, promoter
   enrichment)
-- **Visualization** — volcano plots, MA plots, heatmaps, PCA, and
-  promoter-specific views
+- **Visualization** — volcano plots, MA plots, heatmaps, and
+  promoter-specific CpG views
 - **Flexible parameters** — thresholds, imputation, batch correction,
   and parallelization
 
@@ -55,16 +55,14 @@ Below are simplified examples demonstrating the main functions.
 **Note:** all file paths should be replaced with your own working
 directories.
 
-### 1️⃣ Run the methylation processing pipeline
+### 1️⃣ Process EPICv1 methylation data
 
 ``` r
 # Load metadata
 metadata <- read.csv("samplesheet.csv", stringsAsFactors = FALSE)
-
-# Filter metadata (example)
 metadata_epicv1 <- metadata[metadata$array_type == "EPICv1", ]
 
-# Run the analysis pipeline
+# Run the processing pipeline
 results <- process_methylation(
   metadata = metadata_epicv1,
   idat_col = "idat_ffpe",
@@ -74,7 +72,9 @@ results <- process_methylation(
   output_dir = "results/methylation",
   array_type = "EPICv1",
   genome_build = "hg38",
-  remove_sex = TRUE
+  remove_sex = TRUE,
+  probe_bias_correction = "RCP",
+  generate_qc_plots = TRUE
 )
 ```
 
@@ -88,7 +88,7 @@ metadata_epicv2 <- metadata[metadata$array_type == "EPICv2", ]
 results <- process_epicv2_to_epicv1(
   metadata = metadata_epicv2,
   idat_dir = "data/idat_files",
-  epicv1_mset_path = "results/Noob_mset.RDS",
+  epicv1_mset_path = "results/methylation/Noob_mset.RDS",
   output_dir = "results/epicv1_epicv2_merged",
   idat_col = "idat_ffpe",
   sample_col = "rna_kryo",
@@ -107,41 +107,118 @@ results <- process_epicv2_to_epicv1(
 
 # Access results
 beta_values <- results$beta
-m_values <- results$m_values
-phenotype <- results$phenotype
+m_values    <- results$m_values
+phenotype   <- results$phenotype
 ```
 
 ### 3️⃣ Differentially Methylated CpG (DMC) analysis
 
 ``` r
+mset <- readRDS("results/methylation/Noob_mset.RDS")
+
 diff_dmc <- dmc_analysis(
-  mset = results$ratioSet,
+  mset = mset,
   annotation = NULL,
-  lfc_cutoff = 0.2,
-  p_adjust = 0.05,
+  beta_cutoff = 0.2,
+  fdr_cutoff = 0.05,
   reference_level = "LOW",
   comparison_level = "HIGH",
   output_dir = "results/dmc_analysis"
 )
 ```
 
-### 4️⃣ Promoter-level exploration
+### 4️⃣ Prepare promoter-level methylation regions
+
+Maps CpGs to promoter regions, aggregates beta values per promoter,
+and applies consistency filters (SD / MAD / Range).
 
 ``` r
-# Example: plot CpGs within significant PDE4D promoters
-significant_promoters <- custom_df %>%
-  dplyr::filter(geneName == "PDE4D", padj < 0.05) %>%
-  dplyr::arrange(padj) %>%
-  dplyr::pull(promoterEnsemblId)
+create_methylation_promoter_regions(
+  input_mset = "results/methylation/Noob_BMIQ_mset.RDS",
+  input_promoter_regions = "data/promoter_regions.csv",
+  output_dir = "results/promoter_regions",
+  run_mapping_island_plots = TRUE,
+  run_mapping_distribution_plots = TRUE,
+  mset_chr_col = "chr",
+  promoter_chr_col = "seqnames",
+  start_col = "Start_hg38",
+  end_col = "End_hg38",
+  min_cpgs = 2,
+  agg_quantile = 0.75,
+  sd_cutoff_on = TRUE,
+  mad_cutoff_on = TRUE,
+  range_cutoff_on = TRUE,
+  sd_cutoff = 0,   # 0 = use knee point automatically
+  mad_cutoff = 0,
+  range_cutoff = 0,
+  save_csv = TRUE,
+  save_rds = TRUE
+)
+```
 
-for (promoter in significant_promoters) {
+### 5️⃣ Differentially Methylated Promoter (DMP) analysis
+
+``` r
+promoter_beta <- read.csv("results/promoter_regions/promoter_beta_mad_filtered.csv")
+cpg_map       <- read.csv("results/promoter_regions/cpg_map.csv")
+
+dmp_results <- dmp_analysis(
+  promoter_beta = promoter_beta,
+  cpg_map = cpg_map,
+  comparison_level = "HIGH",
+  reference_level = "LOW",
+  beta_cutoff = 0.1,
+  fdr_cutoff = 0.05,
+  stat_type = "biweight",
+  output_dir = "results/dmp_analysis",
+  plot_ma = TRUE,
+  plot_volcano = TRUE
+)
+```
+
+### 6️⃣ DMP heatmap
+
+``` r
+phenotype <- as.data.frame(SummarizedExperiment::colData(mset))
+
+create_dmp_heatmap(
+  promoter_beta = dmp_results$wide_beta,
+  promoter_mvals = dmp_results$wide_mval,
+  dmp_results = dmp_results$dmp_results,
+  phenotype = phenotype,
+  top_n = 50,
+  filename = "dmp_heatmap",
+  output_dir = "results/dmp_analysis",
+  title = "Top 50 Differentially Methylated Promoters",
+  width = 350,
+  height = 300,
+  dpi = 500,
+  formats = c("png", "pdf")
+)
+```
+
+### 7️⃣ Visualize CpGs within a specific promoter
+
+``` r
+mset    <- readRDS("results/methylation/Noob_mset.RDS")
+cpg_map <- read.csv("results/promoter_regions/cpg_map.csv")
+phenotype <- as.data.frame(SummarizedExperiment::colData(mset))
+
+# Find all promoters for a gene of interest
+gene_of_interest <- "SNHG14"
+promoters_of_interest <- cpg_map |>
+  dplyr::filter(geneName == gene_of_interest) |>
+  dplyr::distinct(promoterId)
+
+# Plot each promoter
+for (promoter in promoters_of_interest$promoterId) {
   plot_promoter_cpgs(
-    promoter_id = promoter,
-    cpg_map = cpg_promoter_map,
+    promoterId = promoter,
+    cpg_map = cpg_map,
     mset = mset,
-    pheno = pheno,
+    phenotype = phenotype,
     n_cpgs = 10,
-    output_dir = "results/dmr_analysis/promoter_plots"
+    output_dir = "results/promoter_plots"
   )
 }
 ```
@@ -151,9 +228,10 @@ for (promoter in significant_promoters) {
 After running the pipeline, MethProScan produces:
 
 - **Processed methylation objects** (`.RDS`)
-- **Differentially methylated results** (`_all_results.csv`,
-  `_significant.csv`)
-- **Plots**: MA, Volcano, Heatmap, PCA, tSNE, Promoter CpG visualization
+- **CpG-level results** (`dmc_all_results.csv`, `dmc_significant.csv`)
+- **Promoter-level results** (`promoter_beta_*.csv`, `dmp_results.csv`)
+- **Plots**: MA, Volcano, Heatmap, QC, CpG island distribution, promoter
+  CpG visualization
 - **Summary text file** with up/down counts and significance thresholds
 
 ## 🧬 Citation

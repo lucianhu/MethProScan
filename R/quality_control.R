@@ -13,7 +13,7 @@ remove_xreactive <- function(beta, array_type = "EPICv1") {
   xr <- maxprobes::xreactive_probes(array_type = array_type)
   filtered <- beta[!rownames(beta) %in% xr, , drop = FALSE]
   message(sprintf("Removed %d cross-reactive probes\n", nrow(beta) - nrow(filtered)))
-  return(filtered)
+  invisible(filtered)
 }
 
 #' Remove SNP-Containing Probes
@@ -38,9 +38,9 @@ remove_snp <- function(beta, anno, maf_threshold = 0) {
   }
   
   filtered <- beta[!rownames(beta) %in% unique(snp_probes), , drop = FALSE]
-  message(sprintf("Removed %d SNP probes (MAF > %.2f)\n", 
-              nrow(beta) - nrow(filtered), maf_threshold))
-  return(filtered)
+  message(sprintf("Removed %d SNP probes (MAF > %.2f)\n",
+                  nrow(beta) - nrow(filtered), maf_threshold))
+  invisible(filtered)
 }
 
 #' Remove Sex Chromosome Probes
@@ -61,7 +61,7 @@ remove_sex_chr <- function(beta, anno) {
   filtered <- beta[!rownames(beta) %in% sex_probes, , drop = FALSE]
   
   message(sprintf("Removed %d sex chromosome probes\n", nrow(beta) - nrow(filtered)))
-  return(filtered)
+  invisible(filtered)
 }
 
 #' Quality Control Pipeline
@@ -80,19 +80,28 @@ remove_sex_chr <- function(beta, anno) {
 #' @param output_dir Directory for output files
 #' @param array_type Array type: "EPICv1" or "450k"
 #' @param probe_pval_threshold Detection p-value threshold (default: 0.01)
+#' @param probe_fail_fraction Maximum fraction of samples allowed to fail detection
+#'   p-value before a probe is removed. \code{0} = all samples must pass (strictest);
+#'   \code{0.1} = probe is removed only if more than 10% of samples fail (default: 0.1).
 #' @param maf_threshold MAF threshold for SNP filtering (default: 0)
 #' @param remove_sex Remove sex chromosome probes (default: TRUE)
 #' @return List with beta and M-values matrices
 #' @export
 quality_control <- function(MSet, detection_p, prefix, output_dir, array_type,
-                           probe_pval_threshold = 0.01, maf_threshold = 0, remove_sex = TRUE) {
-  
+                           probe_pval_threshold = 0.01, probe_fail_fraction = 0.1,
+                           maf_threshold = 0, remove_sex = TRUE) {
+
   # Align detection p-values
   detection_p <- detection_p[match(minfi::featureNames(MSet), rownames(detection_p)), ]
-  
-  # Detection filter - all samples must pass
-  keep <- rowSums(detection_p < probe_pval_threshold, na.rm = TRUE) == ncol(detection_p)
-  message(sprintf("Removed %d probes (detection_p >= %.2f)\n", sum(!keep), probe_pval_threshold))
+
+  # Detection filter: remove probe if fraction of failing samples exceeds probe_fail_fraction
+  n_samples <- ncol(detection_p)
+  min_pass <- ceiling(n_samples * (1 - probe_fail_fraction))
+  keep <- rowSums(detection_p < probe_pval_threshold, na.rm = TRUE) >= min_pass
+  message(sprintf(
+    "Removed %d probes (detection_p >= %.2f in > %.0f%% of samples)\n",
+    sum(!keep), probe_pval_threshold, probe_fail_fraction * 100
+  ))
   
   MSet <- MSet[keep, ]
   
@@ -106,9 +115,9 @@ quality_control <- function(MSet, detection_p, prefix, output_dir, array_type,
   
   # Filter CpG only
   n_before <- nrow(beta)
-  beta <- beta[grepl("^cg", rownames(beta)), , drop = FALSE]
-  message(sprintf("Removed %d non-CpG\n", n_before - nrow(beta)))
-  
+  beta <- beta[grepl("^(cg|ch)", rownames(beta)), , drop = FALSE]
+  message(sprintf("Removed %d non-CpG probes\n", n_before - nrow(beta)))
+
   # Remove NAs
   na_probes <- rowSums(is.na(beta)) > 0
   beta <- beta[!na_probes, , drop = FALSE]
@@ -136,5 +145,5 @@ quality_control <- function(MSet, detection_p, prefix, output_dir, array_type,
   saveRDS(m_vals, file.path(output_dir, sprintf("%s_mvals.RDS", prefix)))
   saveRDS(cn, file.path(output_dir, sprintf("%s_cn.RDS", prefix)))
   
-  return(list(MSet = MSet, beta = beta, m_values = m_vals, cn = cn))
+  invisible(list(MSet = MSet, beta = beta, m_values = m_vals, cn = cn))
 }

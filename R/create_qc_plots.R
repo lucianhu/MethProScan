@@ -2,46 +2,7 @@
 # QC Plots for Methylation Data Analysis
 # =====================================================
 
-# =====================================================
-# SHARED HELPER FUNCTIONS
-# =====================================================
-
-#' Get Standard Color Palette
-#' @keywords internal
-get_base_colors <- function() {
-  c("#00A087FF", "#E64B35FF", "#3C5488FF", "#4DBBD5FF", 
-    "#F39B7FFF", "#8491B4FF", "#91D1C2FF", "#DC0000FF")
-}
-
-#' Setup Group Colors
-#' @param phenotype Phenotype data frame
-#' @param base_colors Base color palette
-#' @return A list containing group color information
-#' @keywords internal
-setup_group_colors <- function(phenotype, base_colors = get_base_colors()) {
-  has_groups <- "group" %in% names(phenotype) && !all(is.na(phenotype$group))
-  
-  if (has_groups) {
-    group_levels <- levels(factor(phenotype$group))
-    n_groups <- length(group_levels)
-    group_palette <- rep(base_colors, length.out = n_groups)
-    names(group_palette) <- group_levels
-    group_colors <- group_palette[factor(phenotype$group)]
-  } else {
-    group_palette <- "black"
-    group_colors <- "black"
-  }
-  
-  list(
-    has_groups = has_groups,
-    group_levels = if (has_groups) group_levels else NULL,
-    group_palette = group_palette,
-    group_colors = group_colors,
-    n_groups = if (has_groups) n_groups else 0
-  )
-}
-
-#' Save Plot Helper Function
+#' Save QC Plot Helper Function
 #' @param plot_dir Directory to save plots
 #' @param filename Filename for the plot
 #' @param expr Expression to evaluate for plotting
@@ -51,9 +12,11 @@ setup_group_colors <- function(phenotype, base_colors = get_base_colors()) {
 #' @param units Units for dimensions
 #' @return NULL (invisibly)
 #' @keywords internal
-save_plot <- function(plot_dir, filename, expr, width = 7, height = 5, res = 300, units = "in") {
-  grDevices::png(file.path(plot_dir, filename), width = width, height = height, res = res, units = units)
-  graphics::par(ps = 14, mar = c(7, 4, 4, 2) + 0.1)
+save_qc_plot <- function(plot_dir, filename, expr, width = 7, height = 5, res = 300, units = "in") {
+  dir.create(plot_dir, showWarnings = FALSE, recursive = TRUE)
+  filepath <- file.path(plot_dir, filename)
+  if (file.exists(filepath)) try(file.remove(filepath), silent = TRUE)
+  grDevices::png(filepath, width = width, height = height, res = res, units = units)
   eval(expr, envir = parent.frame())
   grDevices::dev.off()
   invisible(NULL)
@@ -66,7 +29,18 @@ save_plot <- function(plot_dir, filename, expr, width = 7, height = 5, res = 300
 clean_matrix <- function(x) {
   x <- x[apply(x, 1, function(r) all(is.finite(r))), ]
   x <- x[, apply(x, 2, function(c) all(is.finite(c))), drop = FALSE]
-  return(x)
+  x
+}
+
+#' Select Top Variable Features
+#' @param x Matrix (features x samples)
+#' @param n Number of top variable features to keep
+#' @return Filtered matrix
+#' @keywords internal
+select_top_var <- function(x, n = 5000) {
+  n <- min(n, nrow(x))
+  vars <- apply(x, 1, stats::var, na.rm = TRUE)
+  x[order(vars, decreasing = TRUE)[seq_len(n)], , drop = FALSE]
 }
 
 #' Create MDS Plot with Sample Labels
@@ -78,7 +52,7 @@ clean_matrix <- function(x) {
 #' @return NULL (invisibly). MDS plot is saved as PNG file
 #' @export
 create_mds_plot <- function(m_values, title, plot_dir, filename, group_info) {
-  save_plot(plot_dir, filename, quote({
+  save_qc_plot(plot_dir, filename, quote({
     # Compute MDS first to access coordinates
     mds <- limma::plotMDS(m_values, top = 1000, gene.selection = "common",
                    col = group_info$group_colors, pch = 16, main = title)
@@ -103,18 +77,28 @@ create_mds_plot <- function(m_values, title, plot_dir, filename, group_info) {
 #' @param plot_dir Output directory
 #' @param filename Output filename
 #' @param group_info Group information list
+#' @param top_var_n Number of top variable features to use (default: 5000)
 #' @return A data frame containing PCA results with PC1, PC2, PC3, and sample metadata
 #' @export
-create_pca_plot <- function(data_matrix, phenotype, title, plot_dir, filename, group_info) {
-  # Perform PCA
-  pca_result <- stats::prcomp(t(data_matrix), scale = TRUE, center = TRUE)
-  
+create_pca_plot <- function(data_matrix, phenotype, title, plot_dir, filename, group_info,
+                            top_var_n = 5000) {
+  # Align phenotype rows to matrix columns (handles clean_matrix column drops)
+  phenotype <- as.data.frame(phenotype)[colnames(data_matrix), , drop = FALSE]
+
+  # Filter to top variable features
+  data_matrix <- select_top_var(data_matrix, top_var_n)
+
+  # Perform PCA (scale = FALSE: variance filter already selects informative probes)
+  pca_result <- stats::prcomp(t(data_matrix), scale = FALSE, center = TRUE)
+
+  n_pcs <- ncol(pca_result$x)
+
   # Create data frame
   pca_df <- data.frame(
     Sample = colnames(data_matrix),
     PC1 = pca_result$x[, 1],
     PC2 = pca_result$x[, 2],
-    PC3 = pca_result$x[, 3],
+    PC3 = if (n_pcs >= 3) pca_result$x[, 3] else rep(NA_real_, ncol(data_matrix)),
     Array_Type = if ("array_type" %in% names(phenotype)) phenotype$array_type else "All",
     Group = if (group_info$has_groups) phenotype$group else "All"
   )
@@ -143,7 +127,7 @@ create_pca_plot <- function(data_matrix, phenotype, title, plot_dir, filename, g
     dpi = 500
   )
   
-  return(pca_df)
+  invisible(pca_df)
 }
 
 #' Create 3D PCA Plot
@@ -168,13 +152,15 @@ create_3d_pca_plot <- function(pca_df, plot_dir, filename, title = "3D PCA Plot"
       mode = "markers+text",
       text = ~Sample,
       marker = list(size = 6)
-    ) %>%
+    ) |>
       plotly::layout(title = title)
     
-    # Save interactive HTML
+    # Save interactive HTML (remove old file first to avoid Windows file lock)
+    html_path <- file.path(plot_dir, filename)
+    if (file.exists(html_path)) try(file.remove(html_path), silent = TRUE)
     htmlwidgets::saveWidget(
-      p_3d, 
-      file.path(plot_dir, filename), 
+      p_3d,
+      html_path,
       selfcontained = FALSE
     )
     message("3D PCA plot saved")
@@ -193,21 +179,30 @@ create_3d_pca_plot <- function(pca_df, plot_dir, filename, title = "3D PCA Plot"
 #' @param filename Output filename
 #' @param group_info Group information list
 #' @param seed Random seed for reproducibility
+#' @param top_var_n Number of top variable features to use (default: 5000)
 #' @return NULL (invisibly). t-SNE plot is saved as PNG file
 #' @export
-create_tsne_plot <- function(data_matrix, phenotype, title, plot_dir, filename, group_info, seed = 42) {
+create_tsne_plot <- function(data_matrix, phenotype, title, plot_dir, filename, group_info, seed = 42,
+                             top_var_n = 5000) {
+  # Align phenotype rows to matrix columns
+  phenotype <- as.data.frame(phenotype)[colnames(data_matrix), , drop = FALSE]
+
+  # Filter to top variable features
+  data_matrix <- select_top_var(data_matrix, top_var_n)
+
+  n_samples <- ncol(data_matrix)
+  perplexity_val <- max(1, min(30, floor((n_samples - 1) / 3)))
+
   set.seed(seed)
-  perplexity_val <- min(30, floor((ncol(data_matrix) - 1) / 3))
-  
   tsne_result <- Rtsne::Rtsne(
-    t(data_matrix), 
-    dims = 2, 
+    t(data_matrix),
+    dims = 2,
     perplexity = perplexity_val,
-    check_duplicates = FALSE, 
-    pca = TRUE, 
+    check_duplicates = FALSE,
+    pca = TRUE,
     theta = 0.5
   )
-  
+
   tsne_df <- data.frame(
     Sample = colnames(data_matrix),
     tSNE1 = tsne_result$Y[, 1],
@@ -237,6 +232,68 @@ create_tsne_plot <- function(data_matrix, phenotype, title, plot_dir, filename, 
     dpi = 500
   )
   
+  invisible(NULL)
+}
+
+#' Create UMAP Plot
+#' @param data_matrix Data matrix (features x samples)
+#' @param phenotype Phenotype data
+#' @param title Plot title
+#' @param plot_dir Output directory
+#' @param filename Output filename
+#' @param group_info Group information list
+#' @param seed Random seed for reproducibility
+#' @param top_var_n Number of top variable features to use (default: 5000)
+#' @return NULL (invisibly). UMAP plot is saved as PNG file
+#' @export
+create_umap_plot <- function(data_matrix, phenotype, title, plot_dir, filename, group_info, seed = 42,
+                             top_var_n = 5000) {
+  if (!requireNamespace("uwot", quietly = TRUE)) {
+    message("Package 'uwot' required for UMAP. Install: install.packages('uwot'). Skipping.")
+    return(invisible(NULL))
+  }
+
+  # Align phenotype rows to matrix columns
+  phenotype <- as.data.frame(phenotype)[colnames(data_matrix), , drop = FALSE]
+
+  # Filter to top variable features
+  data_matrix <- select_top_var(data_matrix, top_var_n)
+
+  n_neighbors <- max(2, min(15, ncol(data_matrix) - 1))
+  set.seed(seed)
+  umap_result <- uwot::umap(
+    t(data_matrix),
+    n_neighbors = n_neighbors,
+    n_components = 2,
+    metric = "euclidean"
+  )
+
+  umap_df <- data.frame(
+    Sample = colnames(data_matrix),
+    UMAP1 = umap_result[, 1],
+    UMAP2 = umap_result[, 2],
+    Array_Type = if ("array_type" %in% names(phenotype)) phenotype$array_type else "All",
+    Group = if (group_info$has_groups) phenotype$group else "All"
+  )
+
+  p <- ggplot2::ggplot(umap_df, ggplot2::aes(x = UMAP1, y = UMAP2, color = Group, shape = Array_Type)) +
+    ggplot2::geom_point(size = 3.5, alpha = 0.8) +
+    ggrepel::geom_text_repel(ggplot2::aes(label = Sample), size = 3, max.overlaps = 20) +
+    ggplot2::labs(title = title, x = "UMAP 1", y = "UMAP 2") +
+    ggplot2::scale_color_manual(
+      values = if (group_info$has_groups) group_info$group_palette else c("All" = "black")
+    ) +
+    theme_custom() +
+    ggplot2::theme(legend.position = "right")
+
+  ggplot2::ggsave(
+    filename = file.path(plot_dir, filename),
+    plot = p,
+    width = 9,
+    height = 6,
+    dpi = 500
+  )
+
   invisible(NULL)
 }
 
@@ -275,11 +332,11 @@ qc_plots <- function(MSet_raw,
   dir.create(plot_dir, showWarnings = FALSE, recursive = TRUE)  
  
   # QC metrics
-  save_plot(plot_dir, sprintf("%s_qc_metrics.png", prefix), 
-            quote(plotQC(qc)))
+  save_qc_plot(plot_dir, sprintf("%s_qc_metrics.png", prefix),
+            quote(minfi::plotQC(qc)))
   
   # Mean detection p-values
-  save_plot(plot_dir, sprintf("%s_mean_detection.png", prefix), quote({
+  save_qc_plot(plot_dir, sprintf("%s_mean_detection.png", prefix), quote({
     par(ps = 12, mar = c(7, 4, 4, 2) + 0.1)
     barplot(colMeans(detection_p), las = 2, cex.names = 0.7, 
             ylab = "Mean detection p-values", main = "Sample Quality")
@@ -289,7 +346,7 @@ qc_plots <- function(MSet_raw,
   }))
   
   # Detection p-value distribution
-  save_plot(plot_dir, sprintf("%s_detection_dist.png", prefix), quote({
+  save_qc_plot(plot_dir, sprintf("%s_detection_dist.png", prefix), quote({
     par(ps = 14, mar = c(10, 4, 4, 2) + 0.1)
     boxplot(as.list(as.data.frame(detection_p)), las = 2, cex.names = 0.7,
             ylab = "Detection p-values", main = "Detection P-value Distribution",
@@ -313,22 +370,22 @@ qc_plots <- function(MSet_raw,
   }), width = 10, height = 7)
   
   # Density plots
-  save_plot(plot_dir, sprintf("%s_density_raw.png", prefix), quote({
+  save_qc_plot(plot_dir, sprintf("%s_density_raw.png", prefix), quote({
     if (group_info$has_groups) {
-      densityPlot(minfi::getBeta(MSet_raw), sampGroups = phenotype$group, main = "Raw",
+      minfi::densityPlot(minfi::getBeta(MSet_raw), sampGroups = phenotype$group, main = "Raw",
                   legend = TRUE, col = group_info$group_palette)
     } else {
-      densityPlot(minfi::getBeta(MSet_raw), main = "Raw")
+      minfi::densityPlot(minfi::getBeta(MSet_raw), main = "Raw")
     }
   }))
-  
-  save_plot(plot_dir, sprintf("%s_density_norm.png", prefix), quote({
+
+  save_qc_plot(plot_dir, sprintf("%s_density_norm.png", prefix), quote({
     if (group_info$has_groups) {
-      densityPlot(minfi::getBeta(MSet_norm), sampGroups = phenotype$group,
+      minfi::densityPlot(minfi::getBeta(MSet_norm), sampGroups = phenotype$group,
                  main = sprintf("%s Normalized", prefix), legend = TRUE,
                  col = group_info$group_palette)
     } else {
-      densityPlot(minfi::getBeta(MSet_norm), main = sprintf("%s Normalized", prefix))
+      minfi::densityPlot(minfi::getBeta(MSet_norm), main = sprintf("%s Normalized", prefix))
     }
   }))
   
@@ -382,7 +439,18 @@ qc_plots <- function(MSet_raw,
     filename = paste0(prefix, "_tsne_plot.png"),
     group_info = group_info
   )
-  
+
+  # 7. UMAP plot
+  message("Creating UMAP plot...")
+  create_umap_plot(
+    data_matrix = m_clean,
+    phenotype = phenotype,
+    title = "UMAP of Methylation Data",
+    plot_dir = plot_dir,
+    filename = paste0(prefix, "_umap_plot.png"),
+    group_info = group_info
+  )
+
   message("QC plots saved to: ", plot_dir)
   invisible(NULL)
 }
@@ -462,7 +530,7 @@ qc_plots_merged <- function(beta,
   
   # Beta value distribution
   message("Creating beta value distribution plots...")
-  save_plot(
+  save_qc_plot(
     plot_dir,
     paste0(prefix, "_beta_distribution.png"),
     quote({
@@ -489,7 +557,7 @@ qc_plots_merged <- function(beta,
   
   # Sample correlation heatmap
   message("Creating correlation heatmap...")
-  save_plot(
+  save_qc_plot(
     plot_dir,
     paste0(prefix, "_correlation_heatmap.png"),
     quote({
@@ -507,7 +575,7 @@ qc_plots_merged <- function(beta,
   
   # Probe variance plot
   message("Creating probe variance plot...")
-  save_plot(
+  save_qc_plot(
     plot_dir,
     paste0(prefix, "_probe_variance.png"),
     quote({
@@ -570,14 +638,24 @@ qc_plots_merged <- function(beta,
   
   # t-SNE plot - before batch correction
   create_tsne_plot(
-    data_matrix = m_clean, 
-    phenotype = phenotype, 
-    title = "t-SNE of Methylation Data (Before Batch Correction)", 
-    plot_dir = plot_dir, 
-    filename = paste0(prefix, "_tsne_plot_before_batch_corrected.png"), 
+    data_matrix = m_clean,
+    phenotype = phenotype,
+    title = "t-SNE of Methylation Data (Before Batch Correction)",
+    plot_dir = plot_dir,
+    filename = paste0(prefix, "_tsne_plot_before_batch_corrected.png"),
     group_info = group_info
   )
-  
+
+  # UMAP - before batch correction
+  create_umap_plot(
+    data_matrix = m_clean,
+    phenotype = phenotype,
+    title = "UMAP of Methylation Data (Before Batch Correction)",
+    plot_dir = plot_dir,
+    filename = paste0(prefix, "_umap_plot_before_batch_corrected.png"),
+    group_info = group_info
+  )
+
   # ===== BATCH-CORRECTED PLOTS (if applicable) =====
   if (!is.null(m_corrected)) {
     message("Creating batch-corrected plots...")
@@ -614,11 +692,21 @@ qc_plots_merged <- function(beta,
     
     # t-SNE plot - batch corrected
     create_tsne_plot(
-      data_matrix = m_corrected_clean, 
-      phenotype = phenotype, 
-      title = "t-SNE of Methylation Data (Batch Corrected)", 
-      plot_dir = plot_dir, 
-      filename = paste0(prefix, "_tsne_plot_batch_corrected.png"), 
+      data_matrix = m_corrected_clean,
+      phenotype = phenotype,
+      title = "t-SNE of Methylation Data (Batch Corrected)",
+      plot_dir = plot_dir,
+      filename = paste0(prefix, "_tsne_plot_batch_corrected.png"),
+      group_info = group_info
+    )
+
+    # UMAP - batch corrected
+    create_umap_plot(
+      data_matrix = m_corrected_clean,
+      phenotype = phenotype,
+      title = "UMAP of Methylation Data (Batch Corrected)",
+      plot_dir = plot_dir,
+      filename = paste0(prefix, "_umap_plot_batch_corrected.png"),
       group_info = group_info
     )
   }
@@ -637,7 +725,7 @@ qc_plots_merged <- function(beta,
       group_palette = group_info$group_palette
     )
   }
-  
+
   message("QC plots saved to: ", plot_dir)
   invisible(NULL)
 }

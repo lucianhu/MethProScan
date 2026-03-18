@@ -1,60 +1,73 @@
 #' Draw MA Plot from Limma Results
 #'
-#' @param results Data frame with logFC, AveExpr, and adj.P.Val columns
-#' @param output_dir Output directory (default: "results")
-#' @param prefix File prefix (default: "limma")
-#' @param lfc_cutoff Log fold change threshold (default: 0.2)
-#' @param p_adjust Adjusted p-value threshold (default: 0.05)
+#' @param results Data frame with differential methylation results
+#' @param filename Output filename without extension (default: \code{"ma_plot"}).
+#' @param output_dir Output directory (default: \code{"results"}).
+#' @param lfc_col Column name for beta difference / fold change (default: "beta_diff")
+#' @param avg_col Column name for average expression (default: "AveExpr")
+#' @param padj_col Column name for adjusted p-value (default: "adj.P.Val")
+#' @param lfc_cutoff Beta difference threshold for significance (default: 0.2)
+#' @param fdr_cutoff FDR threshold for significance (default: 0.05)
+#' @param ylab Y-axis label (default: log2 Fold Change expression)
 #' @param title Plot title (default: "MA Plot")
-#' @param width Plot width in inches (default: 8)
-#' @param height Plot height in inches (default: 6)
-#' @param dpi PNG resolution (default: 300)
-#'
-#' @return ggplot object
+#' @param width Plot width in mm (default: 290).
+#' @param height Plot height in mm (default: 200).
+#' @param dpi Resolution in DPI for PNG output (default: 500).
+#' @param formats Vector of output formats (default: \code{c("png", "pdf")}).
+#' @return ggplot object, invisibly
+#' @importFrom rlang .data
 #' @export
 create_ma_plot <- function(results,
-                         output_dir = "results",
-                         prefix = "limma",
-                         lfc_cutoff = 0.2,
-                         p_adjust = 0.05,
-                         title = "MA Plot",
-                         width = 8,
-                         height = 6,
-                         dpi = 300) {  
- 
-  # Create regulation column if it doesn't exist
+                           filename = "ma_plot",
+                           output_dir = "results",
+                           lfc_col = "beta_diff",
+                           avg_col = "AveExpr",
+                           padj_col = "adj.P.Val",
+                           lfc_cutoff = 0.2,
+                           fdr_cutoff = 0.05,
+                           ylab = bquote(~Log[2] ~ "Fold Change"),
+                           title = "MA Plot",
+                           width = 290,
+                           height = 200,
+                           dpi = 500,
+                           formats = c("png", "pdf")) {
+
+  # Create regulation column if not already present
   if (!"regulation" %in% colnames(results)) {
     results$regulation <- ifelse(
-      results$adj.P.Val < p_adjust & abs(results$logFC) > lfc_cutoff,
-      ifelse(results$logFC > 0, "Upregulated", "Downregulated"),
+      results[[padj_col]] < fdr_cutoff & abs(results[[lfc_col]]) > lfc_cutoff,
+      ifelse(results[[lfc_col]] > 0, "Hypermethylated", "Hypomethylated"),
       "Non-significant"
     )
   }
-  
-  # Create plot
-  p <- ggplot2::ggplot(results, ggplot2::aes(x = AveExpr, y = logFC, color = regulation)) +
+
+  p <- ggplot2::ggplot(
+    results,
+    ggplot2::aes(x = .data[[avg_col]], y = .data[[lfc_col]], color = .data$regulation)
+  ) +
     ggplot2::geom_point(alpha = 0.5, size = 1.5) +
     ggplot2::scale_color_manual(values = c(
-      Downregulated = "#4DBBD5FF",
-      `Non-significant` = "#95A5A6", 
-      Upregulated = "#E64B35FF"
+      Hypomethylated = "#4DBBD5FF",
+      `Non-significant` = "#95A5A6",
+      Hypermethylated = "#E64B35FF"
     )) +
-    ggplot2::geom_hline(yintercept = c(-lfc_cutoff, lfc_cutoff), 
-               linetype = "dashed", color = "black") +
-    ggplot2::labs(title = title, x = "Average Expression (log2)", 
-         y = "log2 Fold Change", color = "Regulation") +
-    theme_custom() + 
-    ggplot2::theme(legend.position = "right") 
-  
-  # Save plot
-  dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
-  pdf_file <- file.path(output_dir, paste0(prefix, "_MA_plot.pdf"))
-  png_file <- file.path(output_dir, paste0(prefix, "_MA_plot.png"))
-  
-  ggplot2::ggsave(pdf_file, p, width = width, height = height)
-  ggplot2::ggsave(png_file, p, width = width, height = height, dpi = dpi)
-  
-  message("MA plots saved.")
-  
-  return(p)
+    ggplot2::geom_hline(
+      yintercept = c(-lfc_cutoff, lfc_cutoff),
+      linetype = "dashed", color = "black"
+    ) +
+    ggplot2::labs(
+      title = title,
+      x = "Average Expression (log2)",
+      y = ylab,
+      color = "Regulation"
+    ) +
+    theme_custom() +
+    ggplot2::theme(legend.position = "right")
+
+  save_plot(
+    plot = p, filename = filename, output_dir = output_dir,
+    width = width, height = height, dpi = dpi, formats = formats
+  )
+
+  invisible(p)
 }

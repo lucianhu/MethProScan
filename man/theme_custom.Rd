@@ -12,17 +12,24 @@ theme_custom(
 )
 }
 \arguments{
-\item{base_size}{Base font size (default: 20)}
+\item{base_size}{Base font size in points (default: 20)}
 
-\item{title_size}{Title font size (default: 25)}
+\item{title_size}{Title font size in points (default: 22)}
 
-\item{axis_angle}{X-axis text angle (default: 0)}
+\item{axis_angle}{X-axis text angle in degrees (default: 0)}
 
 \item{base_family}{Base font family (default: "sans")}
 }
 \value{
-ggplot2 theme object
+A ggplot2 theme object
 }
 \description{
-Create Custom Theme for Plots
+Returns a custom ggplot2 theme with Nature journal-like styling
+}
+\examples{
+\dontrun{
+ggplot(mtcars, aes(x = mpg, y = wt)) + 
+  geom_point() + 
+  theme_custom(base_size = 16)
+}
 }
